@@ -12,7 +12,7 @@
 - `~/Music/Playlists/set/unidentified.wav` (5:47, also the classic's "unidentified") is Glue & Apricots (Kerry's Version) - Bicep (Jack, 2026-11-25). Rename the file and retitle it on the iPod, with Jack's go-ahead.
 
 ## Parked
-- Rust or a Windows version. Stay on Electron; reconsider only if Windows is built.
+- Rust or a Windows version. Stay on Electron; reconsider only if Windows is built. A friend with an iPod asked (2026-12-07); decision: she uses a Mac instead. The iPod parts (afconvert, device detection, eject, USB reset, Music sync) are macOS-only, so a Windows port is 1 to 2 weeks plus a Windows test machine and a code-signing certificate.
 
 ## Done
 - 3.10.0: Python (pygpod, pyusb, libusb) bundled in the app, no install or internet needed.
