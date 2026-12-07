@@ -15,5 +15,6 @@
 - Rust or a Windows version. Stay on Electron; reconsider only if Windows is built. A friend with an iPod asked (2026-12-07); decision: she uses a Mac instead. The iPod parts (afconvert, device detection, eject, USB reset, Music sync) are macOS-only, so a Windows port is 1 to 2 weeks plus a Windows test machine and a code-signing certificate.
 
 ## Done
+- Published v3.10.0 as a public GitHub release (2026-12-08), DMG attached. Not hosted on jdmm.dev: the app downloads via Soulseek, so it stays off the freelance brand (Jack).
 - 3.10.0: Python (pygpod, pyusb, libusb) bundled in the app, no install or internet needed.
 - Warning on the Download page explaining why songs were not found.
