@@ -5,6 +5,7 @@
 - Run Send to iPod from the app's own screen once, end to end (the pieces were tested separately).
 
 ## Open
+- Promo videos with the `app-promo-video` skill (long cut, and an AI cut where Claude Code drives the `sldl-dl` CLI). Made-up playlists and a scratch music/iPod folder only: never the real `~/Music`, `~/.config/sldl` or a connected iPod. Downloads and iPod sends are faked behind the scenes, not run.
 - Invoice app release build (`~/Coding/Apps/Computer/invoice-release`, 1.2.0): needs `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_SPECIFIC_PASSWORD` from `invoice-generator/.env`.
 - Songs Soulseek did not have (8): Total Eclipse of the Heart, Because of You, Since U Be Gone, Comfortable (Aeris Roves), Never Felt So Free, 2 seater (dj gummy bear), Vision (Mo'Kalamity), When I'm with You. Retry later.
 - Classic's "daft crush" is Daft Punk - Instant Crush (Heartik's Filterwork Remix) (same 6:56 length as the Mac copy in `set` and `wind up`). Retitle it on the iPod, with Jack's go-ahead.
