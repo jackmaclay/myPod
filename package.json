@@ -21,6 +21,8 @@
       "**/*",
       "!resources/sldl",
       "!resources/python",
+      "!resources/sldl-x64",
+      "!resources/python-x64",
       "!test/**",
       "!dist/**",
       "!build/entitlements.mac.plist",

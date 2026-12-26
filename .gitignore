@@ -6,3 +6,5 @@ sldl.conf
 .config/ø
 resources/python/
 test/shots/
+resources/python-x64/
+resources/sldl-x64
