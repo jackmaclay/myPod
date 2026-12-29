@@ -5,6 +5,7 @@
 - Run Send to iPod from the app's own screen once, end to end (the pieces were tested separately).
 
 ## Open
+- Friend's send fails on an Intel Mac with a 5th gen iPod ("Could not read the iPod serial"): `devices.js` only asked for the macOS 26 USB data type. Fix and test are in the working tree (2026-12-29), not released. 5th gen writes are untested.
 - Intel build (launched under Rosetta only) is untested on a real Intel Mac: the friend's run is the first.
 - Promo videos with the `app-promo-video` skill (long cut, and an AI cut where Claude Code drives the `sldl-dl` CLI). Made-up playlists and a scratch music/iPod folder only: never the real `~/Music`, `~/.config/sldl` or a connected iPod. Downloads and iPod sends are faked behind the scenes, not run.
 - Songs Soulseek did not have (8): Total Eclipse of the Heart, Because of You, Since U Be Gone, Comfortable (Aeris Roves), Never Felt So Free, 2 seater (dj gummy bear), Vision (Mo'Kalamity), When I'm with You. Retry later.
