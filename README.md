@@ -29,7 +29,7 @@ node cli.js doctor
 
 Stored in sldl's own file, `~/.config/sldl/sldl.conf` (override with `SLDL_CONF`). Keys: `user`, `pass`, `path`, `pref-format`, `name-format`. The password is plain text in that file, which is how sldl works. The app and CLI never print it.
 
-`resources/sldl` is the sldl binary (v2.5, arm64). `SLDL_BIN` overrides it.
+`resources/sldl-arm64` is the sldl binary (v2.5; `tools/release.sh` fetches the Intel one). `SLDL_BIN` overrides it.
 
 ## Sending to a player
 

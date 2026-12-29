@@ -406,3 +406,18 @@ function applyIconUi(kind) {
 document.querySelectorAll('.iconbtn').forEach((b) => b.addEventListener('click', () => { applyIconUi(b.dataset.icon); window.api.saveSettings({ icon: b.dataset.icon }).catch(() => {}); }));
 window.api.getSettings().then((c) => applyIconUi(c.icon || 'original')).catch(() => {});
 $('slsk-link').addEventListener('click', () => window.api.openExternal('https://www.slsknet.org/'));
+// Updates. The sidebar button shows only when there is a newer version; Settings has the check.
+function showUpdate(u) {
+  const has = ['available', 'downloading', 'installing'].includes(u.status);
+  const label = u.status === 'downloading' ? `Downloading ${u.percent}%` : u.status === 'installing' ? 'Restarting...' : `Update to ${u.version}`;
+  const side = $('update-side'); side.hidden = !has; side.textContent = label; side.disabled = u.status !== 'available';
+  const btn = $('u-btn'); btn.textContent = has ? label : u.status === 'checking' ? 'Checking...' : 'Check for updates';
+  btn.disabled = ['checking', 'downloading', 'installing'].includes(u.status);
+  $('u-version').textContent = u.current;
+  $('u-note').textContent = u.message || (u.status === 'none' ? 'You have the latest version.' : has ? 'The app restarts when it is done. Your songs and login stay.' : 'Checked when the app opens.');
+}
+const runUpdate = () => window.api.updateState().then((u) => (u.version && u.status === 'available' ? window.api.updateInstall() : window.api.updateCheck())).then(showUpdate).catch(() => {});
+window.api.onUpdate(showUpdate);
+window.api.updateState().then(showUpdate).catch(() => {});
+$('u-btn').addEventListener('click', runUpdate);
+$('update-side').addEventListener('click', runUpdate);

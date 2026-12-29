@@ -1,5 +1,5 @@
 'use strict';
-process.env.PYTHONDONTWRITEBYTECODE = '1';   // tests must never write __pycache__ into resources/python (it would break the app's signature)
+process.env.PYTHONDONTWRITEBYTECODE = '1';   // tests must never write __pycache__ into the bundled Python (it would break the app's signature)
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -59,6 +59,20 @@ test('devices.list finds an iPod on macOS before 26 (SPUSBDataType)', async () =
   const list = await devices.list({ exec, mounts: [{ mount: '/Volumes/iPod', hasDb: true, free: 1, total: 2, flags: [], guid: '' }] });
   assert.strictEqual(list.length, 1);
   assert.deepStrictEqual([list[0].model, list[0].serial, list[0].volume.mount], ['iPod 5G (video)', '3333333333333333', '/Volumes/iPod']);
+});
+
+test('update: nothing downloads until asked, and it will not restart during a send', async () => {
+  const { EventEmitter } = require('events');
+  const { createUpdater } = require('../src/update');
+  const updater = new EventEmitter(); let downloads = 0; let restarts = 0; let busy = false;
+  updater.checkForUpdates = async () => updater.emit('update-available', { version: '9.0.0' });
+  updater.downloadUpdate = async () => { downloads++; updater.emit('update-downloaded'); };
+  updater.quitAndInstall = () => { restarts++; };
+  const u = createUpdater({ updater, current: '1.0.0', busy: () => busy });
+  assert.strictEqual((await u.check()).status, 'available');
+  assert.deepStrictEqual([updater.autoDownload, downloads], [false, 0]);
+  busy = true; await u.install(); assert.deepStrictEqual([downloads, restarts], [0, 0]);
+  busy = false; await u.install(); assert.deepStrictEqual([downloads, restarts], [1, 1]);
 });
 
 test('inspectVolume flags an empty SysInfo and missing iTunesDB', () => {
@@ -364,7 +378,7 @@ test('fileGroup with an AAC converter: the iPod gets Title - Artist.m4a and its 
 
 test('the iPod helper uses the bundled Python, with every library it needs', () => {
   const ipod = require('../src/ipod');
-  assert.ok(ipod.BUNDLED, 'resources/python is missing: run tools/make-python.sh');
+  assert.ok(ipod.BUNDLED, 'bundled Python is missing: run tools/make-python.sh');
   const r = require('child_process').spawnSync(ipod.BUNDLED, ['-I', '-B', '-c', 'import pygpod, usb, mutagen, libusb_package; print("ok")'], { encoding: 'utf8', env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } });
   assert.match(r.stdout, /ok/, r.stderr);
 });

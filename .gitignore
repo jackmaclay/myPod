@@ -4,7 +4,7 @@ dist/
 .DS_Store
 sldl.conf
 .config/ø
-resources/python/
+resources/python-arm64/
 test/shots/
 resources/python-x64/
 resources/sldl-x64

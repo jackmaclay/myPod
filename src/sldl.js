@@ -14,7 +14,7 @@ function findBinary() {
   const cands = [
     process.env.SLDL_BIN,
     process.resourcesPath && path.join(process.resourcesPath, 'sldl'),
-    path.join(__dirname, '..', 'resources', 'sldl'),
+    path.join(__dirname, '..', 'resources', `sldl-${process.arch}`),
   ].filter(Boolean);
   for (const c of cands) { try { fs.accessSync(c, fs.constants.X_OK); return c; } catch { /* next */ } }
   return 'sldl'; // on PATH

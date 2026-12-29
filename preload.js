@@ -23,5 +23,9 @@ contextBridge.exposeInMainWorld('api', {
   reveal: call('file:reveal'),
   openExternal: call('app:open-external'),
   openSupport: call('app:support'),
+  updateState: call('update:state'),
+  updateCheck: call('update:check'),
+  updateInstall: call('update:install'),
+  onUpdate: (cb) => ipcRenderer.on('update:state', (_e, data) => cb(data)),
   onEvent: (cb) => ipcRenderer.on('dl:event', (_e, data) => cb(data)),
 });

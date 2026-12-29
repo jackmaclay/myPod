@@ -8,8 +8,8 @@ const path = require('path');
 const { AUDIO } = require('./sldl');
 
 const VENV = path.join(process.env.SLDL_HOME || path.join(os.homedir(), '.config', 'sldl'), 'venv');
-// The app ships its own Python (resources/python: pygpod, pyusb, libusb). The venv is only a fallback for old setups.
-const BUNDLED = [process.resourcesPath && path.join(process.resourcesPath, 'python', 'bin', 'python3'), path.join(__dirname, '..', 'resources', 'python', 'bin', 'python3')]
+// The app ships its own Python (resources/python-<arch>: pygpod, pyusb, libusb). The venv is only a fallback for old setups.
+const BUNDLED = [process.resourcesPath && path.join(process.resourcesPath, 'python', 'bin', 'python3'), path.join(__dirname, '..', 'resources', `python-${process.arch}`, 'bin', 'python3')]
   .filter(Boolean).find((p) => fs.existsSync(p));
 const PY = BUNDLED || path.join(VENV, 'bin', 'python');
 const PYENV = { PYTHONDONTWRITEBYTECODE: '1', PYTHONNOUSERSITE: '1' };   // never write into the signed app or read the user's own packages

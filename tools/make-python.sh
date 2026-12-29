@@ -1,13 +1,13 @@
 #!/bin/bash
-# Prepares the Python that ships inside myPod (resources/python), so the iPod helper needs no Python or internet on the user's Mac.
+# Prepares the Python that ships inside myPod (resources/python-<arch>), so the iPod helper needs no Python or internet on the user's Mac.
 #   Source: a relocatable standalone CPython (the python-build-standalone builds that uv manages).
-#   usage: make-python.sh [arm64|x64]   arm64 -> resources/python, x64 (Intel; needs Rosetta on Apple Silicon) -> resources/python-x64
+#   usage: make-python.sh [arm64|x64]   x64 is Intel and needs Rosetta on Apple Silicon
 #   Adds pygpod (iPod database), mutagen (tags), Pillow (album art), pyusb + libusb-package (reconnect). Pure copy plus pip: no compiling.
 # Needs: uv (brew install uv) and a managed Python (uv python install 3.15, or cpython-3.15-macos-x86_64-none). About 25 MB each, git-ignored.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 case "${1:-arm64}" in
-  arm64) CPU=aarch64; OUT=resources/python ;;
+  arm64) CPU=aarch64; OUT=resources/python-arm64 ;;
   x64) CPU=x86_64; OUT=resources/python-x64 ;;
   *) echo "usage: $0 [arm64|x64]" >&2; exit 1 ;;
 esac

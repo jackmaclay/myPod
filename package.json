@@ -19,10 +19,7 @@
     "appId": "com.jackm.sldl-downloader",
     "files": [
       "**/*",
-      "!resources/sldl",
-      "!resources/python",
-      "!resources/sldl-x64",
-      "!resources/python-x64",
+      "!resources/**",
       "!test/**",
       "!dist/**",
       "!build/entitlements.mac.plist",
@@ -30,15 +27,12 @@
     ],
     "extraResources": [
       {
-        "from": "resources/python",
+        "from": "resources/python-${arch}",
         "to": "python"
       },
       {
-        "from": "resources/sldl",
-        "to": "sldl",
-        "filter": [
-          "**/*"
-        ]
+        "from": "resources/sldl-${arch}",
+        "to": "sldl"
       }
     ],
     "mac": {
@@ -58,7 +52,8 @@
     },
     "dmg": {
       "title": "myPod",
-      "icon": "build/icon.icns"
+      "icon": "build/icon.icns",
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
     },
     "win": {
       "target": "nsis",
@@ -70,7 +65,12 @@
     },
     "asarUnpack": [
       "tools/**"
-    ]
+    ],
+    "publish": {
+      "provider": "github",
+      "owner": "jackmaclay",
+      "repo": "myPod"
+    }
   },
   "devDependencies": {
     "electron": "^39.2.3",
@@ -80,6 +80,7 @@
     "sldl-dl": "cli.js"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "music-metadata": "^12.8.3"
   }
 }

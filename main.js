@@ -13,6 +13,7 @@ const plan = require('./src/plan');
 const dedupe = require('./src/dedupe');
 const known = require('./src/known');
 const folders = require('./src/folders');
+const { createUpdater } = require('./src/update');
 const os = require('os');
 
 let win;
@@ -42,7 +43,21 @@ function applyIcon() {
     if (own) app.dock.setIcon(nativeImage.createFromPath(own));
   } catch { /* the icon is cosmetic */ }
 }
-app.whenReady().then(() => { createWindow(); applyIcon(); });
+// Updates: the installed app looks once at launch; downloading waits for the Update button.
+let updates = null;
+function startUpdates() {
+  let updater = null;
+  if (app.isPackaged) { try { updater = require('electron-updater').autoUpdater; } catch { /* no updates, the app still works */ } }
+  updates = createUpdater({
+    updater, current: app.getVersion(), busy: () => !!job || sending > 0,
+    onState: (s) => { if (win && !win.isDestroyed()) win.webContents.send('update:state', s); },
+  });
+  if (updater) updates.check();
+}
+ipcMain.handle('update:state', () => updates.state());
+ipcMain.handle('update:check', () => updates.check());
+ipcMain.handle('update:install', () => updates.install());
+app.whenReady().then(() => { createWindow(); applyIcon(); startUpdates(); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 
