@@ -53,6 +53,14 @@ test('usbApple finds an iPod in system_profiler JSON', () => {
   assert.strictEqual(found.length, 1); assert.strictEqual(devices.MODELS[found[0].pid], 'iPod nano 4G');
 });
 
+test('devices.list finds an iPod on macOS before 26 (SPUSBDataType)', async () => {
+  const old = { SPUSBDataType: [{ _name: 'USB31Bus', _items: [{ _name: 'iPod', vendor_id: 'apple_vendor_id', product_id: '0x1209', serial_num: '3333333333333333' }] }] };
+  const exec = async (_cmd, args) => { assert.ok(args.includes('SPUSBDataType') && args.includes('SPUSBHostDataType')); return { stdout: JSON.stringify({ ...old, SPUSBHostDataType: [] }) }; };
+  const list = await devices.list({ exec, mounts: [{ mount: '/Volumes/iPod', hasDb: true, free: 1, total: 2, flags: [], guid: '' }] });
+  assert.strictEqual(list.length, 1);
+  assert.deepStrictEqual([list[0].model, list[0].serial, list[0].volume.mount], ['iPod 5G (video)', '3333333333333333', '/Volumes/iPod']);
+});
+
 test('inspectVolume flags an empty SysInfo and missing iTunesDB', () => {
   const v = tmp(); fs.mkdirSync(path.join(v, 'iPod_Control', 'Device'), { recursive: true });
   fs.writeFileSync(path.join(v, 'iPod_Control', 'Device', 'SysInfo'), '');

@@ -30,7 +30,9 @@ const hex = (s) => { const m = String(s || '').match(/0x([0-9a-f]+)/i); return m
 function usbApple(json) {
   const found = [];
   for (const n of walk(json)) {
-    const vid = hex(n.USBDeviceKeyVendorID || n.vendor_id); const pid = hex(n.USBDeviceKeyProductID || n.product_id);
+    const rawVid = n.USBDeviceKeyVendorID || n.vendor_id;
+    // Before macOS 26 (SPUSBDataType) Apple's own vendor id is the text "apple_vendor_id", not 0x05ac.
+    const vid = rawVid === 'apple_vendor_id' ? 0x05ac : hex(rawVid); const pid = hex(n.USBDeviceKeyProductID || n.product_id);
     if (vid !== 0x05ac || pid === null) continue;
     const name = String(n._name || '');
     if (MODELS[pid] || RECOVERY[pid] || /ipod/i.test(name)) found.push({ pid, name, serial: n.USBDeviceKeySerialNumber || n.serial_num || '' });
@@ -64,9 +66,11 @@ function inspectVolume(mount) {
 //   unmounted: on USB but no volume mounted (ejected, or not mounted yet). Not a fault.
 //   disk-mode: a volume is mounted but has no library database (what a bricked iPod looks like).
 async function list(opts = {}) {
-  const sp = opts.profile || (await run('/usr/sbin/system_profiler', ['SPUSBHostDataType', '-json'])).stdout;
+  // macOS 26 and later list USB devices as SPUSBHostDataType, older versions as SPUSBDataType. One call asks for both.
+  const sp = opts.profile || (await (opts.exec || run)('/usr/sbin/system_profiler', ['SPUSBHostDataType', 'SPUSBDataType', '-json'])).stdout;
   let usb = [];
   try { usb = usbApple(JSON.parse(sp)); } catch { /* no USB data */ }
+  usb = usb.filter((u, i) => !u.serial || usb.findIndex((v) => v.serial === u.serial) === i); // one entry if both types list it
   const mounts = (opts.mounts || mountedIpods(opts.volumesDir)).map((m) => (typeof m === 'string' ? inspectVolume(m) : m));
   const devices = [];
   // Several iPods can be on USB at once (an ejected one stays listed), so a volume is matched to its device
