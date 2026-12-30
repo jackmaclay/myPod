@@ -5,7 +5,8 @@
 - Run Send to iPod from the app's own screen once, end to end (the pieces were tested separately).
 
 ## Open
-- 3.10.1 is untested on the friend's Intel Mac (macOS before 26) and 5th gen iPod: confirm a send works.
+- No cover art on a 5th gen iPod: `pygpod` reads the generation as UNKNOWN (no ModelNumStr) and writes Classic artwork formats (5G needs 1028, 1029). Pass the generation from the USB id. Songs already sent need their artwork rebuilt (new kind of iPod write: Jack's go-ahead). Nanos are likely affected too (untested).
+- A send failed once with `ConflictError` (iTunesDB changed by another writer) and worked on re-run. Show a plain message instead of the traceback and retry once. The failed run may have left unused song files on the iPod (unchecked).
 - The in-app update was tested on Apple silicon only; the first real one is 3.10.1 to the next version.
 - Intel build (launched under Rosetta only) is untested on a real Intel Mac: the friend's run is the first.
 - Promo videos with the `app-promo-video` skill (long cut, and an AI cut where Claude Code drives the `sldl-dl` CLI). Made-up playlists and a scratch music/iPod folder only: never the real `~/Music`, `~/.config/sldl` or a connected iPod. Downloads and iPod sends are faked behind the scenes, not run.
@@ -18,6 +19,7 @@
 - Rust or a Windows version. Stay on Electron; reconsider only if Windows is built. A friend with an iPod asked (2026-12-07); decision: she uses a Mac instead. The iPod parts (afconvert, device detection, eject, USB reset, Music sync) are macOS-only, so a Windows port is 1 to 2 weeks plus a Windows test machine and a code-signing certificate.
 
 ## Done
+- 3.10.1 confirmed on the friend's Intel Mac and 5th gen iPod: 578 songs sent (2026-12-30).
 - Published 3.10.1 (2026-12-29): finds iPods on macOS before 26, in-app updates, one two-arch release build.
 - Rebuilt the `arm64` DMG with the "why songs were not found" warning and replaced it on v3.10.0 (2026-12-27).
 - Invoice app 1.3.0 built, notarised and stapled (DMG in `../invoice-release/dist/`, 2026-12-26).
