@@ -5,9 +5,10 @@
 - Run Send to iPod from the app's own screen once, end to end (the pieces were tested separately).
 
 ## Open
+- 3.10.3, not committed or released (saved as a `git stash`: "3.10.3 pending"): setup wizard and ? popup in place of the Help page, on/off switches for the two folders, sign-in check in the wizard and Settings.
+- Songs downloaded before 3.10.2 may be missing or misnamed where two shared an uploader's file name.
+- 5th gen cover repair is tested on a fake iPod folder only: confirm on the friend's iPod.
 - Idea (Jack): playlist cover on the iPod, e.g. four hidden or blank tracks at the top carrying the cover's quadrants. The iPod's playlist lists likely never show them as one grid (untested; try on Jack's classic first). Alternative: one short silent first track with the playlist cover as its art.
-- 3.10.2 also fixes song matching (different bands, versions, lengths and non-Latin titles were treated as one song) and a silent overwrite when two requested songs share an uploader's file name. Songs downloaded before this may be missing or misnamed from that overwrite.
-- 3.10.2 (in the working tree, not released): 5th gen cover art and repair of songs already sent, automatic retry when another program saves the iPod database, Send retried after a restart without downloading, songs no longer re-downloaded when the uploader's tags differ. Cover art tested on a fake iPod folder only.
 - Nanos without ModelNumStr probably get Classic-size artwork too (untested; naming them also changes database signing).
 - The in-app update was tested on Apple silicon only; the first real one is 3.10.1 to the next version.
 - Intel build (launched under Rosetta only) is untested on a real Intel Mac: the friend's run is the first.
@@ -21,6 +22,7 @@
 - Rust or a Windows version. Stay on Electron; reconsider only if Windows is built. A friend with an iPod asked (2026-12-07); decision: she uses a Mac instead. The iPod parts (afconvert, device detection, eject, USB reset, Music sync) are macOS-only, so a Windows port is 1 to 2 weeks plus a Windows test machine and a code-signing certificate.
 
 ## Done
+- Published 3.10.2 (2026-12-30): 5th gen cover art and repair, safer song matching, no overwrite on shared file names, send retry and resend, Help text overflow.
 - 3.10.1 confirmed on the friend's Intel Mac and 5th gen iPod: 578 songs sent (2026-12-30).
 - Published 3.10.1 (2026-12-29): finds iPods on macOS before 26, in-app updates, one two-arch release build.
 - Rebuilt the `arm64` DMG with the "why songs were not found" warning and replaced it on v3.10.0 (2026-12-27).
