@@ -3,8 +3,10 @@
 
 usage: ipod_add.py MOUNT PLAYLIST GUID FILE...
 Prints one JSON object per line: {"type":"track",...} then {"type":"done",...}.
-Writes to the iPod: SysInfo (FirewireGuid, only if missing), the track files, iTunesDB.
+Writes to the iPod: SysInfo (FirewireGuid, only if missing), the track files, iTunesDB, cover art.
+SLDL_USB_ID (e.g. 0x1209) names the model when SysInfo does not.
 """
+import glob
 import json
 import os
 import re
@@ -13,11 +15,52 @@ import warnings
 
 warnings.filterwarnings("ignore")
 import pygpod  # noqa: E402
+from pygpod.device.models import IpodGeneration, lookup_model  # noqa: E402
+from pygpod.exceptions import ConflictError  # noqa: E402
+from pygpod.tags import extract_artwork  # noqa: E402
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import match  # noqa: E402
 from pygpod.hash.hash58 import compute_hash58  # noqa: E402
 
 
 def emit(**o):
     print(json.dumps(o), flush=True)
+
+
+# iPods whose cover sizes pygpod cannot guess. Without a model it writes iPod Classic artwork, which a 5G ignores.
+# Only the tested case: naming a nano would also change how its database is signed.
+USB_MODELS = {"0x1209": "A002"}  # iPod 5G video (5.5G uses the same artwork formats)
+
+
+def open_database(mount):
+    db = pygpod.Database(mount)
+    model = USB_MODELS.get(os.environ.get("SLDL_USB_ID", "").lower())
+    if model and db._device and db._device.generation is IpodGeneration.UNKNOWN:
+        db._device._info = lookup_model(model)  # pygpod has no public way to say which iPod this is
+    return db
+
+
+def on_disk(mount, track):
+    return os.path.join(mount, *track.ipod_path.split(":"))
+
+
+def repair_artwork(mount, db):
+    """Give songs sent before this fix their covers again: a 5G with Classic-format artwork files had the wrong ones written."""
+    if os.environ.get("SLDL_USB_ID", "").lower() != "0x1209":
+        return 0
+    if not glob.glob(os.path.join(mount, "iPod_Control", "Artwork", "F1061_*.ithmb")):
+        return 0
+    fixed = 0
+    for t in db.tracks:
+        try:
+            art = extract_artwork(on_disk(mount, t))
+            if art:  # songs whose cover is not inside the file keep whatever they have
+                db.set_artwork(t, art)
+                fixed += 1
+        except Exception:
+            continue
+    return fixed
 
 
 def main():
@@ -37,9 +80,49 @@ def main():
         with open(sysinfo, "a") as f:
             f.write("FirewireGuid: 0x%s\n" % guid)
 
-    db = pygpod.Database(mount)
-    norm = lambda x: " ".join(str(x or "").lower().split())
-    index = {(norm(t.title), norm(t.artist)): t for t in db.tracks}  # songs already on the iPod
+    # Another program (Finder, Music) can save the iPod's database while we copy. Then start over once, pointing at the
+    # copies already on the iPod, so nothing is copied or downloaded twice.
+    copied = {}  # source file -> its copy on the iPod
+    for attempt in (1, 2):
+        try:
+            result = add(mount, playlist, files, copied)
+            break
+        except ConflictError:
+            if attempt == 2:
+                emit(type="error", msg="Another program (usually Finder or Music) kept changing the iPod. Close it, then press Send again. Nothing needs downloading again.")
+                return 1
+            emit(type="retry")
+
+    # The iPod checks the hash58 signature; pygpod's save only refreshes hash72.
+    p = os.path.join(mount, "iPod_Control", "iTunes", "iTunesDB")
+    data = open(p, "rb").read()
+    assert len(data) > 1000, "iTunesDB is empty, refusing to sign"
+    open(p, "wb").write(compute_hash58(data, guid))
+    emit(type="done", **result)
+    return 0
+
+
+def add(mount, playlist, files, copied):
+    db = open_database(mount)
+    index = {}  # song -> the tracks already on the iPod
+    for t in db.tracks:
+        if not t.is_video:
+            index.setdefault(match.key(t.title, t.artist), []).append(t)
+
+    def find(title, artist, seconds):
+        k = match.key(title, artist)
+        for t in index.get(k) or index.get((k[0], ""), []):
+            if match.same_length((t.duration_ms or 0) / 1000, seconds):
+                return t
+        return None
+
+    def length(path):
+        try:
+            from mutagen import File
+            return File(path).info.length
+        except Exception:
+            return 0
+
     pl = db.get_playlist(playlist) if playlist else None
     if playlist and pl is None:
         pl = db.create_playlist(playlist)
@@ -62,24 +145,13 @@ def main():
     except Exception:
         side = {}
     # Songs the iPod already has (found before downloading, from its stored song list): link them into this playlist, no file needed.
-    import re as _re, unicodedata as _u
-    def _fold(x): return _u.normalize("NFKD", str(x or "")).encode("ascii", "ignore").decode().lower().replace("'", "")
-    def _loose(title, artist):   # same idea as the app's check: "Imagine - Remastered 2010" is the song "Imagine"; artist = first word
-        t = _re.sub(r"\(.*?\)|\[.*?\]", " ", _fold(title)); t = _re.split(r"\s-\s", t)[0]
-        t = _re.sub(r"\b(remaster(ed)?|version|mix|edit|live|feat|ft)\b.*$", " ", t)
-        w = _re.sub(r"[^a-z0-9 ]", " ", _fold(artist)).split()
-        return " ".join(_re.sub(r"[^a-z0-9 ]", " ", t).split()), (w[0] if w else "")
-    loose = {}
-    for _t in db.tracks:
-        if not _t.is_video: loose.setdefault(_loose(_t.title, _t.artist), _t)
     linked = missing = 0
     try:
         links = _j.load(open(os.path.join(folder0, ".links.json"))) if folder0 and os.path.exists(os.path.join(folder0, ".links.json")) else []
     except Exception:
         links = []
     for it in links:
-        k = _loose(it.get("title"), it.get("artist"))
-        t = loose.get(k) or loose.get((k[0], ""))
+        t = find(it.get("title"), it.get("artist"), it.get("seconds"))
         if t is None:
             missing += 1
             emit(type="track", n=0, of=len(links), file=it.get("title", ""), status="not on the iPod any more", msg="download it again")
@@ -92,7 +164,7 @@ def main():
         try:
             meta = side.get(os.path.splitext(os.path.basename(path))[0], {})
             title, artist = (meta.get("title"), meta.get("artist")) if meta.get("title") else tags(path)
-            t = index.get((norm(title), norm(artist))) if title else None
+            t = find(title, artist, meta.get("seconds") or length(path)) if title else None
             if t is not None:  # already on the iPod: reuse it, and make sure it is in this playlist
                 if pl is not None and t.track_id not in in_pl:
                     db.add_track_to_playlist(pl, t); in_pl.add(t.track_id)
@@ -106,23 +178,21 @@ def main():
                     if meta.get(k_src): extra[k_dst] = meta[k_src]
                 if meta.get("year"): extra["year"] = int(meta["year"])
                 if meta.get("track"): extra["track_number"] = int(meta["track"])
-            t = db.add_track(path, convert=True, **extra)
-            index[(norm(t.title), norm(t.artist))] = t
+            if path in copied and os.path.exists(copied[path]):
+                t = db.add_track(copied[path], copy=False, **extra)
+            else:
+                t = db.add_track(path, convert=True, **extra)
+                copied[path] = on_disk(mount, t)
+            index.setdefault(match.key(t.title, t.artist), []).append(t)
             if pl is not None:
                 db.add_track_to_playlist(pl, t); in_pl.add(t.track_id)
             added += 1
             emit(type="track", n=i, of=len(files), file=name, status="added")
         except Exception as e:  # one bad file should not stop the rest
             emit(type="track", n=i, of=len(files), file=name, status="failed", msg=str(e))
+    covers = repair_artwork(mount, db)
     db.save()
-
-    # The iPod checks the hash58 signature; pygpod's save only refreshes hash72.
-    p = os.path.join(mount, "iPod_Control", "iTunes", "iTunesDB")
-    data = open(p, "rb").read()
-    assert len(data) > 1000, "iTunesDB is empty, refusing to sign"
-    open(p, "wb").write(compute_hash58(data, guid))
-    emit(type="done", added=added, skipped=skipped, linked=linked, missing=missing, total=len(db.tracks))
-    return 0
+    return {"added": added, "skipped": skipped, "linked": linked, "missing": missing, "covers": covers, "total": len(db.tracks)}
 
 
 sys.exit(main())

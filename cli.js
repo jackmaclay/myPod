@@ -77,7 +77,7 @@ async function flushIpod() {
     for (const p of pendingIpod) {
       out.info(`--- ${p.name}: ${p.tracks.length} tracks`);
       last = await ipod.addToIpod({
-        mount: d.volume.mount, guid: ipod.guidOf(d.serial), playlist: p.name, files: p.tracks, folder: p.folder,
+        mount: d.volume.mount, guid: ipod.guidOf(d.serial), usbId: d.usbId, playlist: p.name, files: p.tracks, folder: p.folder,
         onEvent: (e) => { if (e.type === 'track') out.info(`[${e.n}/${e.of}] ${e.status}: ${e.file}${e.msg ? ' (' + e.msg + ')' : ''}`, e); },
       });
     }

@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('api', {
   ipodReconnect: call('ipod:reconnect'),
   ipodScan: call('ipod:scan'),
   ipodEject: call('ipod:eject'),
+  ipodCovers: call('ipod:covers'),
   ipodSetup: call('ipod:setup'),
   musicSources: call('devices:music'),
   startDownload: call('download:start'),

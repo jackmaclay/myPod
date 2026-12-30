@@ -63,7 +63,7 @@ app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWind
 
 const push = (data) => { if (win && !win.isDestroyed()) win.webContents.send('dl:event', data); };
 
-const appPrefs = () => { const p = prefs.read(); return { allowFlac: p.allowFlac, saveToLibrary: p.saveToLibrary, defaultFormat: p.defaultFormat, autoEject: p.autoEject, icon: p.icon, ipodDir: folders.ipodDir(), libraryDir: folders.libraryDir(), home: os.homedir() }; };
+const appPrefs = () => { const p = prefs.read(); return { allowFlac: p.allowFlac, saveToLibrary: p.saveToLibrary, defaultFormat: p.defaultFormat, autoEject: p.autoEject, icon: p.icon, pendingSend: (p.pendingSend || []).filter((f) => fs.existsSync(f)), ipodDir: folders.ipodDir(), libraryDir: folders.libraryDir(), home: os.homedir() }; };
 ipcMain.handle('settings:get', () => ({ ...conf.redact(conf.read()), ...appPrefs() }));
 ipcMain.handle('settings:save', (_e, values) => {
   const clean = {};
@@ -75,6 +75,7 @@ ipcMain.handle('settings:save', (_e, values) => {
   if (['mp3', 'flac'].includes(values.defaultFormat)) pv.defaultFormat = values.defaultFormat;
   if (['original', 'alt'].includes(values.icon)) pv.icon = values.icon;
   if (typeof values.libraryDir === 'string' && values.libraryDir.trim()) pv.libraryDir = values.libraryDir.trim();
+  if (Array.isArray(values.pendingSend)) pv.pendingSend = values.pendingSend.filter((f) => typeof f === 'string');
   if (Object.keys(pv).length) prefs.write(pv);
   if (pv.icon) applyIcon();
   return { ...conf.redact(conf.read()), ...appPrefs() };
@@ -117,11 +118,11 @@ const buildBatchIndex = async (serial) => { batchSerial = serial || null; batchI
 // earlier selected playlist. Also says how fresh the iPod's song list is.
 ipcMain.handle('existing:check', async (_e, { playlists, serial }) => {
   const ix = await buildBatchIndex(serial);
-  const seen = new Set();
+  const seen = new Map(); // song -> lengths already chosen in an earlier playlist
   const items = playlists.map((list) => list.map((it) => {
-    const key = dedupe.keyOf(it.title, it.artist);
-    const have = !!ix.find(it.title, it.artist) || seen.has(key); seen.add(key);
-    return { have, ipod: !!(serial && ix.onIpod(it.title, it.artist)) };
+    const key = dedupe.keyOf(it.title, it.artist); const lengths = seen.get(key) || [];
+    const have = !!ix.find(it.title, it.artist, false, it.seconds) || lengths.some((s) => dedupe.sameLength(s, it.seconds)); seen.set(key, [...lengths, it.seconds]);
+    return { have, ipod: !!(serial && ix.onIpod(it.title, it.artist, it.seconds)) };
   }));
   const cat = serial ? known.loadCatalog(serial) : null;
   return { items, catalog: cat ? { model: cat.model, at: cat.at, count: cat.tracks.length } : null };
@@ -146,6 +147,15 @@ ipcMain.handle('ipod:eject', async (_e, { serial }) => {
   const d = (await devices.list()).find((x) => String(x.serial) === String(serial));
   if (!d || !d.volume) throw new Error('That iPod is not mounted.');
   await ipod.eject(d.volume.mount);
+});
+// Remake wrong-sized cover art from the songs already on the iPod (no files are added).
+ipcMain.handle('ipod:covers', async (_e, { serial }) => {
+  if (job || sending) throw new Error('Wait for the current download or send to finish.');
+  sending++;
+  try {
+    const dev = ipod.resolveDevice(await devices.list(), serial);
+    return await ipod.withMounted(dev.serial, (d) => ipod.addToIpod({ mount: d.volume.mount, guid: ipod.guidOf(d.serial), usbId: d.usbId, files: [], coversOnly: true }), { autoEject: prefs.read().autoEject });
+  } finally { sending--; }
 });
 ipcMain.handle('ipod:setup', () => ipod.setup());
 ipcMain.handle('devices:music', () => devices.musicSources());
@@ -178,7 +188,7 @@ async function sendIpod({ folder, folders, name, serial }) {
     for (const f of list) {
       const tracks = sldl.listTracks(f);
       const res = await ipod.addToIpod({
-        mount: d.volume.mount, guid: ipod.guidOf(d.serial), playlist: (list.length === 1 && name) || path.basename(f), files: tracks, folder: f,
+        mount: d.volume.mount, guid: ipod.guidOf(d.serial), usbId: d.usbId, playlist: (list.length === 1 && name) || path.basename(f), files: tracks, folder: f,
         onEvent: (e) => { if (e.type === 'track') push({ type: 'copy', done: e.n, total: e.of }); },
       });
       sum.added += res.added; sum.skipped += res.skipped; sum.linked += res.linked || 0; sum.missing += res.missing || 0; sum.total = res.total;

@@ -5,6 +5,7 @@
 //   libraryDir    the Mac music library, one folder per playlist.
 //   defaultFormat mp3 or flac, the "format for all" on the Download page.
 //   autoEject     eject an iPod right after sending to it (it is only mounted for the upload).
+//   pendingSend   playlist folders downloaded but not yet sent, so Send can be retried after a restart.
 //   icon          'original' or 'alt': the sidebar logo and the Dock icon.
 const fs = require('fs');
 const os = require('os');

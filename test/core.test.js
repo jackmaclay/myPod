@@ -75,6 +75,67 @@ test('update: nothing downloads until asked, and it will not restart during a se
   busy = false; await u.install(); assert.deepStrictEqual([downloads, restarts], [1, 1]);
 });
 
+test('dedupe: the Spotify name saved beside a file counts, whatever the uploader tagged it', async () => {
+  const d = tmp(); fs.writeFileSync(path.join(d, 'Candy - Paolo Nutini.mp3'), 'x');
+  fs.writeFileSync(path.join(d, '.tags.json'), JSON.stringify({ 'Candy - Paolo Nutini': { title: 'Candy', artist: 'Paolo Nutini' } }));
+  const ix = await require('../src/dedupe').buildIndex([d], { tags: false });
+  assert.ok(ix.find('Candy', 'Paolo Nutini'));
+  fs.renameSync(path.join(d, 'Candy - Paolo Nutini.mp3'), path.join(d, '07 track.mp3'));
+  fs.writeFileSync(path.join(d, '.tags.json'), JSON.stringify({ '07 track': { title: 'Candy', artist: 'Paolo Nutini' } }));
+  assert.ok((await require('../src/dedupe').buildIndex([d], { tags: false })).find('Candy', 'Paolo Nutini'));
+});
+
+const SONGS = [ // [same song?, [title, artist], [title, artist]]
+  [false, ['Run', 'The Beatles'], ['Run', 'The Killers']],
+  [false, ['Home', 'John Legend'], ['Home', 'John Mayer']],
+  [false, ['Candy', 'X'], ['Candy - Live at Wembley', 'X']],
+  [false, ['Instant Crush', 'Daft Punk'], ['Instant Crush (Filterwork Remix)', 'Daft Punk']],
+  [false, ['All Too Well', 'Taylor Swift'], ['All Too Well (10 Minute Version)', 'Taylor Swift']],
+  [false, ['夜に駆ける', 'YOASOBI'], ['群青', 'YOASOBI']],
+  [false, ['がらす', 'X'], ['からす', 'X']],
+  [false, ['Echoes (Part 1)', 'X'], ['Echoes (Part 2)', 'X']],
+  [true, ['Imagine', 'John Lennon'], ['Imagine - Remastered 2010', 'John Lennon']],
+  [true, ['Vienna', 'Ultravox'], ['Vienna (Single Version) [2008 Remaster]', 'Ultravox']],
+  [true, ['Déjà Vu', 'Beyoncé, JAY-Z'], ['Deja Vu (feat. Jay-Z)', 'Beyonce']],
+  [true, ['Crush - Filterwork Remix', 'The Daft'], ['Crush (Filterwork Remix)', 'Daft']],
+];
+
+test('matching: versions, bands and non-Latin titles stay apart, and the app and iPod writer agree', () => {
+  const { keyOf } = require('../src/dedupe');
+  for (const [same, a, b] of SONGS) assert.strictEqual(keyOf(...a) === keyOf(...b), same, `${a} / ${b}`);
+  const all = SONGS.flatMap(([, a, b]) => [a, b]);
+  const py = require('../src/ipod').BUNDLED;
+  if (!py) return;
+  const code = 'import sys,json; sys.path.insert(0,"tools"); import match; print(json.dumps(["|".join(match.key(*s)) for s in json.loads(sys.argv[1])]))';
+  const out = require('child_process').execFileSync(py, ['-I', '-B', '-c', code, JSON.stringify(all)], { cwd: path.join(__dirname, '..') });
+  assert.deepStrictEqual(JSON.parse(out), all.map((s) => keyOf(...s)));
+});
+
+test('plan: songs that land on one file name are each fetched again, and both lengths of a song are kept', async () => {
+  const plan = require('../src/plan'); const { EventEmitter } = require('events');
+  const root = tmp(); let runs = 0;
+  // Like sldl: saves every requested song as "track.mp3", so a playlist of two leaves one file and two index rows.
+  const download = ({ input, outDir }) => {
+    runs++;
+    const rows = fs.readFileSync(input, 'utf8').trim().split('\n').slice(1).map((l) => l.split(',').map((c) => c.replace(/^"|"$/g, '')));
+    const folder = path.join(outDir, 'p'); fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, 'track.mp3'), 'x');
+    fs.writeFileSync(path.join(folder, '_index.csv'), ['filepath,artist,album,title,length,tracktype,state,failurereason', ...rows.map((r) => `./track.mp3,Made Up,,Alpha,${r.find((c) => /^\d+$/.test(c))},0,1,0`)].join('\n'));
+    const ev = new EventEmitter(); ev.done = Promise.resolve({ folder, total: rows.length, done: rows.length, failed: 0 }); return ev;
+  };
+  const song = (seconds) => ({ title: 'Alpha', artist: 'Made Up', seconds, format: 'mp3' });
+  const r = await plan.runPlaylist({ name: 'P', items: [song(100), song(300), song(101)], ipodDir: root, saveToLibrary: false, download }).done;
+  assert.deepStrictEqual([runs, r.done, r.tracks.map((f) => path.basename(f))], [3, 2, ['Alpha - Made Up (2).mp3', 'Alpha - Made Up.mp3']]);
+});
+
+test('devices.list asks for a cover repair only on a 5th gen with Classic-sized artwork', async () => {
+  const v = tmp(); const art = path.join(v, 'iPod_Control', 'Artwork'); fs.mkdirSync(art, { recursive: true });
+  const need = async (pid) => (await devices.list({ profile: JSON.stringify({ SPUSBHostDataType: [{ _name: 'iPod', USBDeviceKeyVendorID: '0x05ac', USBDeviceKeyProductID: pid, USBDeviceKeySerialNumber: 'A' }] }), mounts: [devices.inspectVolume(v)] }))[0].needsCovers;
+  fs.writeFileSync(path.join(art, 'F1028_1.ithmb'), 'x'); assert.strictEqual(await need('0x1209'), false);
+  fs.writeFileSync(path.join(art, 'F1061_1.ithmb'), 'x'); assert.strictEqual(await need('0x1209'), true);
+  assert.strictEqual(await need('0x1261'), false); // on a classic these files are correct
+});
+
 test('inspectVolume flags an empty SysInfo and missing iTunesDB', () => {
   const v = tmp(); fs.mkdirSync(path.join(v, 'iPod_Control', 'Device'), { recursive: true });
   fs.writeFileSync(path.join(v, 'iPod_Control', 'Device', 'SysInfo'), '');
@@ -173,7 +234,7 @@ test('guard: no real device serials, Apple IDs or team ids in tracked files (the
 test('dedupe: a remaster or a different file name still counts as the same song', async () => {
   const dedupe = require('../src/dedupe');
   assert.strictEqual(dedupe.keyOf('Imagine - Remastered 2010', 'John Lennon'), dedupe.keyOf('Imagine', 'John Lennon'));
-  assert.strictEqual(dedupe.keyOf("I'm On Fire", 'Bruce Springsteen'), dedupe.keyOf('Im On Fire (Live)', 'Bruce Springsteen, X'));
+  assert.strictEqual(dedupe.keyOf("I'm On Fire", 'Bruce Springsteen'), dedupe.keyOf('Im On Fire (Remastered)', 'Bruce Springsteen, X'));
   const d = tmp(); fs.mkdirSync(path.join(d, 'a'));
   fs.writeFileSync(path.join(d, 'a', 'Candy - Paolo Nutini.mp3'), 'x'); fs.writeFileSync(path.join(d, 'a', '01 - Wild Thing - The Troggs.flac'), 'y');
   const ix = await dedupe.buildIndex([d], { tags: false });
@@ -244,7 +305,7 @@ test('files are named from Spotify data, and the iPod gets proper title and arti
   const want = 'Spooky - Recorded at RAK Studios, London - Maribou State, Holly Walker.mp3';
   assert.ok(fs.existsSync(path.join(ipod, 'P', want)) && fs.existsSync(path.join(lib, 'P', want)));
   const side = JSON.parse(fs.readFileSync(path.join(ipod, 'P', '.tags.json'), 'utf8'));
-  assert.deepStrictEqual(side[path.basename(want, '.mp3')], { title: 'Spooky - Recorded at RAK Studios, London', artist: 'Maribou State, Holly Walker', album: '', genre: '', year: 0, track: 0 });
+  assert.deepStrictEqual(side[path.basename(want, '.mp3')], { title: 'Spooky - Recorded at RAK Studios, London', artist: 'Maribou State, Holly Walker', album: '', genre: '', year: 0, track: 0, seconds: 222 });
 });
 
 test('ipod.reconnect: returns an already mounted iPod untouched, and refuses one that is not on USB', async () => {
@@ -304,7 +365,7 @@ test('dedupe + plan: a song the iPod already has is not downloaded, only linked 
   assert.deepStrictEqual(asked, [1]);                                                  // only "Brand New" was requested
   assert.strictEqual(r.onIpod, 1);
   const links = JSON.parse(fs.readFileSync(path.join(ipod, 'New List', '.links.json'), 'utf8'));
-  assert.deepStrictEqual(links, [{ title: 'Start Me Up - Remastered 2009', artist: 'The Rolling Stones' }]);
+  assert.deepStrictEqual(links, [{ title: 'Start Me Up - Remastered 2009', artist: 'The Rolling Stones', seconds: 1 }]);
   assert.deepStrictEqual(fs.readdirSync(path.join(ipod, 'New List')).filter((f) => f.endsWith('.mp3')), ['Brand New.mp3']);
   // a playlist made only of songs the iPod has still gets a folder (with the links) so the upload can link them
   const r2 = await plan.runPlaylist({ name: 'All Have', items: [items[0]], saveToLibrary: false, libraryDir: lib, ipodDir: ipod, index, download }).done;
@@ -368,7 +429,7 @@ test('fileGroup with an AAC converter: the iPod gets Title - Artist.m4a and its 
   assert.strictEqual(fs.readFileSync(path.join(lib, 'P', "Don't Let Go - SuperShy.flac"), 'utf8'), 'flacdata');
   assert.strictEqual(r.converted, 1);
   const side = JSON.parse(fs.readFileSync(path.join(ipod, 'P', '.tags.json'), 'utf8'));
-  assert.deepStrictEqual(side["Don't Let Go - SuperShy"], { title: "Don't Let Go", artist: 'SuperShy', album: 'Single', genre: 'Dance', year: 2022, track: 1 });
+  assert.deepStrictEqual(side["Don't Let Go - SuperShy"], { title: "Don't Let Go", artist: 'SuperShy', album: 'Single', genre: 'Dance', year: 2022, track: 1, seconds: 0 });
   // a converter that fails keeps the library original and reports, instead of losing the song
   const stage2 = tmp(); fs.writeFileSync(path.join(stage2, 'x.flac'), 'f');
   const bad = () => { throw new Error('boom'); }; bad.ext = '.m4a';

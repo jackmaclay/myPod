@@ -9,6 +9,7 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { AUDIO } = require('./sldl');
+const { savedFor, sameLength } = require('./dedupe');
 
 const IPOD_OK = /\.(mp3|m4a|aac)$/i;
 const expand = (p) => (p && p.startsWith('~') ? path.join(os.homedir(), p.slice(1)) : p);
@@ -47,7 +48,11 @@ function readIndex(folder) {
   if (cell || row.length) { row.push(cell); rows.push(row); }
   const head = rows.shift() || []; const col = (n) => head.indexOf(n);
   const out = {};
-  for (const r of rows) if (r[col('state')] === '1' && r[col('filepath')]) out[path.basename(r[col('filepath')])] = { title: r[col('title')], artist: r[col('artist')] };
+  for (const r of rows) if (r[col('state')] === '1' && r[col('filepath')]) {
+    const name = path.basename(r[col('filepath')]); const song = { title: r[col('title')], artist: r[col('artist')], seconds: Number(r[col('length')]) || 0 };
+    // Two requests saved under one file name overwrote each other: list them all, so they can be fetched again one at a time.
+    if (out[name]) out[name].clash = [...(out[name].clash || [{ ...out[name] }]), song]; else out[name] = song;
+  }
   return out;
 }
 
@@ -68,8 +73,12 @@ function fileGroup({ staging, name, ipodDir, libraryDir, saveToLibrary, convert,
     // Name the file "Title - Artist" from the Spotify data when we know which song it is, whatever the uploader called it.
     const m = meta[path.basename(f)];
     const ext = path.extname(f);
-    const base = m && m.title ? `${safeName(m.title)}${m.artist ? ' - ' + safeName(m.artist) : ''}${ext}` : path.basename(f);
-    if (m && m.title) out.tags[path.basename(base, ext)] = { title: m.title, artist: m.artist || '', album: m.album || '', genre: m.genre || '', year: m.year || 0, track: m.track || 0 };
+    let base = m && m.title ? `${safeName(m.title)}${m.artist ? ' - ' + safeName(m.artist) : ''}${ext}` : path.basename(f);
+    // Another recording already has this name (same title and artist, different length): keep both.
+    const stemOf = (b) => path.basename(b, path.extname(b));
+    const taken = (b) => { const s = out.tags[stemOf(b)] || savedFor(path.join(out.ipodFolder, b)); return !!s && !sameLength(s.seconds, m && m.seconds); };
+    for (let n = 2; m && m.title && taken(base); n++) base = `${safeName(m.title)}${m.artist ? ' - ' + safeName(m.artist) : ''} (${n})${ext}`;
+    if (m && m.title) out.tags[stemOf(base)] = { title: m.title, artist: m.artist || '', album: m.album || '', genre: m.genre || '', year: m.year || 0, track: m.track || 0, seconds: m.seconds || 0 };
     if (IPOD_OK.test(f)) {
       const dest = path.join(out.ipodFolder, base);
       if (fs.existsSync(dest)) { fs.unlinkSync(f); out.ipod.push(dest); } else { fs.renameSync(f, dest); out.ipod.push(dest); }

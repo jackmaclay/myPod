@@ -36,25 +36,26 @@ async function setup() {
 const guidOf = (serial) => String(serial || '').toUpperCase().replace(/[^0-9A-F]/g, '');
 
 // onEvent gets each JSON line the script prints. Resolves with the final "done" object.
-function addToIpod({ mount, guid, playlist, files, folder, onEvent = () => {} }) {
+function addToIpod({ mount, guid, usbId = '', playlist, files, folder, coversOnly = false, onEvent = () => {} }) {
   return new Promise((resolve, reject) => {
     if (!ready()) return reject(new Error('The iPod helper is not installed. Run: sldl-dl ipod-setup'));
     if (!/^[0-9A-F]{16}$/.test(guid)) return reject(new Error('Could not read the iPod serial (FireWire GUID) from USB.'));
     const list = files.filter((f) => AUDIO.test(f));
     const hasLinks = !!folder && fs.existsSync(path.join(folder, '.links.json'));   // songs the iPod already has, to link into the playlist
-    if (!list.length && !hasLinks) return reject(new Error('No audio files to add.'));
-    const p = spawn(PY, [SCRIPT, mount, playlist || '', guid, ...list], { env: { ...process.env, ...PYENV, ...(folder ? { SLDL_FOLDER: folder } : {}) } });
-    let done = null; let errText = ''; let buf = '';
+    if (!list.length && !hasLinks && !coversOnly) return reject(new Error('No audio files to add.'));
+    const p = spawn(PY, [SCRIPT, mount, playlist || '', guid, ...list], { env: { ...process.env, ...PYENV, SLDL_USB_ID: usbId, ...(folder ? { SLDL_FOLDER: folder } : {}) } });
+    let done = null; let said = ''; let errText = ''; let buf = '';
     p.stdout.on('data', (d) => {
       buf += d;
       let i;
       while ((i = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, i); buf = buf.slice(i + 1);
-        try { const o = JSON.parse(line); onEvent(o); if (o.type === 'done') done = o; if (o.type === 'error') errText = o.msg; } catch { /* not ours */ }
+        try { const o = JSON.parse(line); onEvent(o); if (o.type === 'done') done = o; if (o.type === 'error') said = o.msg; } catch { /* not ours */ }
       }
     });
     p.stderr.on('data', (d) => { errText += d; });
-    p.on('close', (code) => (code === 0 && done ? resolve(done) : reject(new Error(errText.trim() || `iPod helper exited with code ${code}`))));
+    // Show the helper's own message, or the last line of a crash, never a whole traceback or the library's warnings.
+    p.on('close', (code) => (code === 0 && done ? resolve(done) : reject(new Error(said || errText.trim().split('\n').pop() || `iPod helper exited with code ${code}`))));
   });
 }
 

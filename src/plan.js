@@ -22,6 +22,13 @@ async function metaFor(folder, indexMeta = {}) {
   return meta;
 }
 
+// The same song listed twice in one playlist is fetched once. Different versions and lengths are different songs.
+function unique(items) {
+  const kept = [];
+  for (const i of items) if (!kept.some((k) => dedupe.keyOf(k.title, k.artist) === dedupe.keyOf(i.title, i.artist) && dedupe.sameLength(k.seconds, i.seconds) && k.format === i.format)) kept.push(i);
+  return kept;
+}
+
 const slug = (s) => String(s || '').replace(/[\\/:*?"<>|]/g, '_').trim() || 'Playlist';
 
 // opts: { name, items:[{title, artist, seconds, format}], saveToLibrary, libraryDir, ipodDir, only, index, bin, convert, download }
@@ -37,7 +44,7 @@ function runPlaylist(opts) {
     const libraryDir = library.expand(opts.libraryDir !== undefined ? opts.libraryDir : p.libraryDir);
     const saveToLibrary = !opts.only && !!(opts.saveToLibrary !== undefined ? opts.saveToLibrary : p.saveToLibrary) && !!libraryDir; // an "only" playlist lives in one folder
     const download = opts.download || sldl.download;
-    const items = (opts.items || []).filter((i) => i && i.title);
+    const items = unique((opts.items || []).filter((i) => i && i.title));
     if (!items.length) throw new Error('Nothing to download.');
     const groups = { mp3: items.filter((i) => i.format !== 'flac'), flac: items.filter((i) => i.format === 'flac') };
     if (groups.flac.length && !saveToLibrary) throw new Error('FLAC is kept in your Music folder. Turn on "Also save to my Music folder" to use it.');
@@ -54,30 +61,53 @@ function runPlaylist(opts) {
         let todo = list;
         if (opts.index) {
           const reuseDir = path.join(staging, 'reuse'); const have = []; todo = [];
-          for (const i of list) { const f = opts.index.find(i.title, i.artist, fmt === 'flac'); if (f && fs.existsSync(f)) have.push([i, f]); else todo.push(i); }
+          for (const i of list) { const f = opts.index.find(i.title, i.artist, fmt === 'flac', i.seconds); if (f && fs.existsSync(f)) have.push([i, f]); else todo.push(i); }
           if (have.length) {
             fs.mkdirSync(reuseDir);
-            for (const [i, f] of have) { library.clone(f, library.unique(path.join(reuseDir, path.basename(f)))); ev.emit('reused', { type: 'reused', track: `${i.artist} - ${i.title}`, from: f }); }
-            absorb(library.fileGroup({ staging: reuseDir, name, ipodDir, libraryDir, saveToLibrary, convert, meta: await metaFor(reuseDir) }));
+            const known = {}; // the reused copy keeps the name it was first saved under, not the uploader's tags
+            for (const [i, f] of have) {
+              const to = library.unique(path.join(reuseDir, path.basename(f))); library.clone(f, to);
+              known[path.basename(to)] = dedupe.savedFor(f) || { title: i.title, artist: i.artist, seconds: i.seconds };
+              ev.emit('reused', { type: 'reused', track: `${i.artist} - ${i.title}`, from: f });
+            }
+            absorb(library.fileGroup({ staging: reuseDir, name, ipodDir, libraryDir, saveToLibrary, convert, meta: await metaFor(reuseDir, known) }));
             sum.reused += have.length;
           }
         }
         // 1b. songs the iPod already has (from its stored song list): linked at upload, not downloaded. Not for FLAC: that is for the Mac library.
         if (opts.index && opts.index.onIpod && fmt === 'mp3') {
           const rest = [];
-          for (const i of todo) { if (opts.index.onIpod(i.title, i.artist)) { linkOnly.push({ title: i.title, artist: i.artist }); ev.emit('onipod', { type: 'onipod', track: `${i.artist} - ${i.title}` }); } else rest.push(i); }
+          for (const i of todo) { if (opts.index.onIpod(i.title, i.artist, i.seconds)) { linkOnly.push({ title: i.title, artist: i.artist, seconds: i.seconds }); ev.emit('onipod', { type: 'onipod', track: `${i.artist} - ${i.title}` }); } else rest.push(i); }
           todo = rest;
         }
         // 2. the rest
         if (todo.length && !cancelled) {
           fs.mkdirSync(path.join(staging, 'csv'));
           const csv = path.join(staging, 'csv', `${name}.csv`);
-          fs.writeFileSync(csv, spotify.toCsv(todo.map((i) => ({ title: i.title, artist: i.artist, seconds: i.seconds }))));
-          current = download({ input: csv, outDir: path.join(staging, 'out'), format: fmt === 'flac' ? 'flac,mp3' : 'mp3', rawFormat: true, csvFallback: false, bin: opts.bin });
+          const fetch = (songs, out) => {
+            fs.writeFileSync(csv, spotify.toCsv(songs.map((i) => ({ title: i.title, artist: i.artist, seconds: i.seconds }))));
+            return download({ input: csv, outDir: path.join(staging, out), format: fmt === 'flac' ? 'flac,mp3' : 'mp3', rawFormat: true, csvFallback: false, bin: opts.bin });
+          };
+          current = fetch(todo, 'out');
           for (const t of ['line', 'total', 'searching', 'progress', 'done', 'failed']) current.on(t, (e, counts) => ev.emit(t, t === 'line' ? e : { ...e, group: fmt }, counts));
           const r = await current.done;
           totals.total += r.total; totals.done += r.done; totals.failed += r.failed;
-          if (r.folder) absorb(library.fileGroup({ staging: r.folder, name, ipodDir, libraryDir, saveToLibrary, convert, meta: await metaFor(r.folder, library.readIndex(r.folder)) }));
+          if (r.folder) {
+            const index = library.readIndex(r.folder);
+            // An uploader (or two) with the same file name for different songs: only one survives, so fetch each on its own.
+            for (const [file, song] of Object.entries(index).filter(([, s]) => s.clash)) {
+              fs.rmSync(path.join(r.folder, file), { force: true }); delete index[file];
+              for (const [n, one] of song.clash.entries()) {
+                if (cancelled) break;
+                current = fetch([one], `again-${n}-${path.parse(file).name}`);
+                const again = await current.done;
+                const got = again.folder && library.listAudio(again.folder)[0];
+                if (!got) { totals.done--; totals.failed++; ev.emit('failed', { type: 'failed', track: `${one.artist} - ${one.title}`, group: fmt }, { ...totals }); continue; }
+                const to = library.unique(path.join(r.folder, path.basename(got))); fs.renameSync(got, to); index[path.basename(to)] = one;
+              }
+            }
+            absorb(library.fileGroup({ staging: r.folder, name, ipodDir, libraryDir, saveToLibrary, convert, meta: await metaFor(r.folder, index) }));
+          }
         }
       } finally { fs.rmSync(staging, { recursive: true, force: true }); }
     }

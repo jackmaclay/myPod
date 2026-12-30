@@ -59,7 +59,10 @@ function inspectVolume(mount) {
   const flags = [];
   if (sysInfo === 0) flags.push('SysInfo is empty');
   if (!hasDb) flags.push('no iTunesDB (library database missing)');
-  return { mount, sysInfoBytes: sysInfo, hasDb, free, total, flags, guid };
+  // Classic-sized artwork files: on a 5th gen they mean myPod before 3.10.2 wrote covers it cannot show.
+  let classicArt = false;
+  try { classicArt = fs.readdirSync(path.join(ctl, 'Artwork')).some((f) => /^F1061_\d+\.ithmb$/i.test(f)); } catch { /* no artwork */ }
+  return { mount, classicArt, sysInfoBytes: sysInfo, hasDb, free, total, flags, guid };
 }
 
 // One call for the UI and CLI. status: recovery | unmounted | disk-mode | ready
@@ -95,6 +98,7 @@ async function list(opts = {}) {
       serial: u.serial,
       status: recovery ? 'recovery' : vol ? (vol.hasDb ? 'ready' : 'disk-mode') : 'unmounted',
       volume: vol,
+      needsCovers: !!(vol && vol.classicArt && u.pid === 0x1209),
       notes: recovery ? ['The iPod is in recovery/DFU: its own firmware is not running.']
         : !vol ? ['On USB but not mounted. It was probably ejected: run `sldl-dl reconnect` (or press Reconnect in the app) to mount it again without unplugging.']
         : !vol.hasDb ? ['Mounted as a plain disk with no library database. A bricked iPod looks like this.'] : [],

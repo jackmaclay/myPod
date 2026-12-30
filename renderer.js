@@ -92,6 +92,7 @@ function finishUi(results) {
   const why = $('why'); why.hidden = !failed || !!cancelled;
   if (failed) why.textContent = `${failed} song${failed === 1 ? '' : 's'} could not be downloaded. Soulseek is a network of people sharing their own music, so a song is missing when nobody who has it is online right now, when nobody shares it, or when the copies on offer are the wrong song or length. Try again later: songs you already have are not downloaded again, so only the missing ones are searched for.`;
   $('send-card').hidden = !state.folders.length;
+  if (state.folders.length) window.api.saveSettings({ pendingSend: state.folders }).catch(() => {});
   if (!$('send-card').hidden) syncRouteUi();
 }
 
@@ -258,6 +259,7 @@ $('send').addEventListener('click', async () => {
     if (route === 'ipod') { // one mount for the whole batch, then it is ejected again
       note.textContent = 'Mounting the iPod...';
       const r = await window.api.send({ folders, route, serial: $('ipod-pick').value, name: $('name').value.trim() || undefined });
+      window.api.saveSettings({ pendingSend: [] }).catch(() => {});
       note.className = 'note ok'; note.textContent = `${r.model} updated: ${r.added} added, ${r.linked || 0} linked from what it already had, ${r.skipped} already there${r.missing ? `, ${r.missing} no longer on it (download them again)` : ''}. ${r.ejected ? 'Ejected, safe to unplug.' : 'Still mounted: eject it before unplugging.'}`;
       return;
     }
@@ -267,7 +269,7 @@ $('send').addEventListener('click', async () => {
     }
     note.className = 'note ok';
     note.textContent = route === 'music' ? `Added ${sum.added} of ${sum.of} tracks to Music.` : `Copied ${sum.copied} files.`;
-  } catch (err) { note.className = 'note err'; note.textContent = clean(err); }
+  } catch (err) { note.className = 'note err'; note.textContent = `${clean(err)}${route === 'ipod' ? ' Press Send to try again: your songs are already downloaded.' : ''}`; }
   finally { $('send').disabled = false; }
 });
 
@@ -307,6 +309,15 @@ async function loadDevices() {
       const sc = text('button', 'btn', 'Scan songs'); sc.title = 'Mount it, read what is on it, eject it. Nothing is written. Lets downloads skip songs it already has.';
       sc.addEventListener('click', async () => { sc.disabled = true; sc.textContent = 'Scanning...'; try { await window.api.ipodScan({ serial: d.serial }); $('music-note').textContent = ''; } catch (err) { $('music-note').textContent = clean(err); } loadDevices(); });
       card.appendChild(sc);
+      if (d.needsCovers) { // only an iPod that got the wrong cover sizes before 3.10.2; gone once repaired
+        const fix = text('button', 'btn', 'Fix cover art'); fix.title = 'Remakes the covers from the songs already on the iPod. Nothing is downloaded.';
+        fix.addEventListener('click', async () => {
+          fix.disabled = true; fix.textContent = 'Fixing covers...';
+          try { const r = await window.api.ipodCovers({ serial: d.serial }); $('music-note').textContent = r.covers ? `Covers remade for ${r.covers} songs.` : 'No covers needed fixing.'; fix.textContent = 'Done'; }
+          catch (err) { $('music-note').textContent = clean(err); fix.disabled = false; fix.textContent = 'Fix cover art'; }
+        });
+        card.appendChild(fix);
+      }
     }
     box.appendChild(card);
   }
@@ -421,3 +432,11 @@ window.api.onUpdate(showUpdate);
 window.api.updateState().then(showUpdate).catch(() => {});
 $('u-btn').addEventListener('click', runUpdate);
 $('update-side').addEventListener('click', runUpdate);
+// Downloaded but never sent (a failed send, or the app was closed): offer Send again without downloading.
+window.api.getSettings().then((c) => {
+  if (!c.pendingSend || !c.pendingSend.length || !$('run').hidden) return;
+  state.folders = c.pendingSend; state.folder = state.folders[0];
+  $('run').hidden = false; $('send-card').hidden = false; $('stat-main').textContent = 'Ready to send';
+  $('tracks').replaceChildren(text('div', 'empty', 'Your last download is not on the iPod yet.'));
+  syncRouteUi();
+}).catch(() => {});
