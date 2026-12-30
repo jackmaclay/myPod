@@ -5,6 +5,7 @@
 - Run Send to iPod from the app's own screen once, end to end (the pieces were tested separately).
 
 ## Open
+- Idea (Jack): playlist cover on the iPod, e.g. four hidden or blank tracks at the top carrying the cover's quadrants. The iPod's playlist lists likely never show them as one grid (untested; try on Jack's classic first). Alternative: one short silent first track with the playlist cover as its art.
 - 3.10.2 also fixes song matching (different bands, versions, lengths and non-Latin titles were treated as one song) and a silent overwrite when two requested songs share an uploader's file name. Songs downloaded before this may be missing or misnamed from that overwrite.
 - 3.10.2 (in the working tree, not released): 5th gen cover art and repair of songs already sent, automatic retry when another program saves the iPod database, Send retried after a restart without downloading, songs no longer re-downloaded when the uploader's tags differ. Cover art tested on a fake iPod folder only.
 - Nanos without ModelNumStr probably get Classic-size artwork too (untested; naming them also changes database signing).
