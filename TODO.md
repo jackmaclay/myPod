@@ -5,6 +5,7 @@
 - Run Send to iPod from the app's own screen once, end to end (the pieces were tested separately).
 
 ## Open
+- 3.10.2 also fixes song matching (different bands, versions, lengths and non-Latin titles were treated as one song) and a silent overwrite when two requested songs share an uploader's file name. Songs downloaded before this may be missing or misnamed from that overwrite.
 - 3.10.2 (in the working tree, not released): 5th gen cover art and repair of songs already sent, automatic retry when another program saves the iPod database, Send retried after a restart without downloading, songs no longer re-downloaded when the uploader's tags differ. Cover art tested on a fake iPod folder only.
 - Nanos without ModelNumStr probably get Classic-size artwork too (untested; naming them also changes database signing).
 - The in-app update was tested on Apple silicon only; the first real one is 3.10.1 to the next version.
