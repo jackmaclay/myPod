@@ -169,5 +169,7 @@ img.smooth, .brand img.smooth { image-rendering:auto; }
 .help .fh { padding:12px 14px; border-top:.5px solid var(--sep); }
 .help .fh:first-child { border-top:0; }
 .help .fh p { margin-bottom:2px; }
-.help li b { display:inline; margin:0; }
+.help li b, .help .step li b, .help .step p b { display:inline; margin:0; }
+.help .step > div { min-width:0; } /* without this a long link pushes the text out of the window */
+.help code { overflow-wrap:anywhere; }
 .g.solo { margin-top:14px; }
