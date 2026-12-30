@@ -5,8 +5,8 @@
 - Run Send to iPod from the app's own screen once, end to end (the pieces were tested separately).
 
 ## Open
-- No cover art on a 5th gen iPod: `pygpod` reads the generation as UNKNOWN (no ModelNumStr) and writes Classic artwork formats (5G needs 1028, 1029). Pass the generation from the USB id. Songs already sent need their artwork rebuilt (new kind of iPod write: Jack's go-ahead). Nanos are likely affected too (untested).
-- A send failed once with `ConflictError` (iTunesDB changed by another writer) and worked on re-run. Show a plain message instead of the traceback and retry once. The failed run may have left unused song files on the iPod (unchecked).
+- 3.10.2 (in the working tree, not released): 5th gen cover art and repair of songs already sent, automatic retry when another program saves the iPod database, Send retried after a restart without downloading, songs no longer re-downloaded when the uploader's tags differ. Cover art tested on a fake iPod folder only.
+- Nanos without ModelNumStr probably get Classic-size artwork too (untested; naming them also changes database signing).
 - The in-app update was tested on Apple silicon only; the first real one is 3.10.1 to the next version.
 - Intel build (launched under Rosetta only) is untested on a real Intel Mac: the friend's run is the first.
 - Promo videos with the `app-promo-video` skill (long cut, and an AI cut where Claude Code drives the `sldl-dl` CLI). Made-up playlists and a scratch music/iPod folder only: never the real `~/Music`, `~/.config/sldl` or a connected iPod. Downloads and iPod sends are faked behind the scenes, not run.
